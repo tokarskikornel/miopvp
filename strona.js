@@ -609,27 +609,28 @@ const OPIS_KITU = {
       ]],
     ],
   },
-  early: {
-    wstep: 'An early-game fight: light diamond gear, lava, cobwebs and only 6 golden apples.',
+  early: { // ze screena uzytkownika, 2026-12-19
+    wstep: 'Diamond gear, bows, lava, water and cobwebs, with 13 golden apples to last the whole fight.',
     grupy: [
       ['Armor', [
-        'Full diamond armor: Protection II',
-        'Shield',
+        'Full diamond armor, enchanted',
+        '2 shields',
       ]],
       ['Weapons', [
-        'Diamond sword: Sharpness II',
-        'Diamond axe: Sharpness III',
-        'Bow: Punch I',
-        'Crossbow',
+        'Diamond sword, enchanted',
+        'Diamond axe, enchanted',
+        'Bow, enchanted',
+        'Crossbow, enchanted',
         '16 arrows',
       ]],
       ['Items', [
-        '6 golden apples',
-        '16 steaks',
-        '2 water buckets',
+        '13 golden apples',
+        '4 water buckets',
         '2 lava buckets',
         '8 cobwebs',
         '128 oak planks',
+        '64 cobblestone',
+        'Diamond pickaxe, enchanted',
       ]],
     ],
   },
@@ -666,7 +667,7 @@ const OPIS_KITU = {
         'Full diamond armor: Protection IV',
       ]],
       ['Weapons', [
-        'Diamond sword: Sharpness V, Sweeping Edge III',
+        'Diamond sword: Unbreaking III',
       ]],
       ['Items', [
         'None',
