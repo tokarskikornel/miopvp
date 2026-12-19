@@ -169,6 +169,7 @@ function pokazRanking(kit) {
       el('span', {}, 'Showing ', el('b', { class: 'wart' }, gracze.length), ' players'),
       ogolny ? el('span', { class: 'maly' }, 'By tier') : sortowanieKitu(kit)) : null,
     gracze.length > 3 ? kaskada(el('div', { class: 'karty-graczy' }, gracze.slice(3).map(g => kartaGracza(g, g.miejsce)))) : null,
+    opisKitu(kit),
     bliskoTieru(kit),
     ogolny ? rekordy() : null].filter(Boolean));
 }
@@ -536,50 +537,39 @@ function rysujWykres(punkty) {
     el('span', { class: 'leg-p' }, p + (p === 1 ? ' loss' : ' losses'))));
 }
 
-// ---------- SKLEP ----------
+// ---------- OPIS KITU ----------
 
-// Link do sklepu Tebex. Pusty = sklep jeszcze nie dziala (przyciski "Store opens soon").
-const SKLEP_URL = '';
+// Co jest w kicie (ranking danego kitu). Zrodlo: kity/<kit>.txt. Kit bez wpisu = brak sekcji.
+const OPIS_KITU = {
+  early: {
+    wstep: 'A classic early-game fight: diamond gear, bows, lava and only 4 golden apples. Health regenerates normally.',
+    grupy: [
+      ['Armor', ['Diamond helmet and chestplate: Protection IV', 'Diamond leggings and boots: Projectile Protection IV', 'Shield']],
+      ['Weapons', ['Diamond sword: Sharpness V', 'Diamond axe: Sharpness V, Efficiency V', 'Bow: Power V', 'Crossbow: Piercing IV, Quick Charge III', '32 arrows']],
+      ['Items', ['4 golden apples', '16 steaks', '2 water buckets', '2 lava buckets', '8 cobwebs', '128 oak planks']],
+    ],
+  },
+};
 
-// Rangi do kupienia. Perki tylko kosmetyczne/wygodne - regulamin Minecrafta (EULA) zabrania sprzedawania przewagi w walce.
-const RANGI = [
-  { klucz: 'vip', nazwa: 'VIP', cena: '10 zł', perki: [
-    'Green VIP tag in chat and TAB',
-    'Lobby elytra with fireworks (/elytra)',
-    'Lobby spear with Lunge III (/spear)',
-    'You keep the server running'] },
-  { klucz: 'vipplus', nazwa: 'VIP+', cena: '20 zł', perki: [
-    'Everything from VIP',
-    'Gold VIP+ tag, listed higher in TAB',
-    'Host your own tournaments (coming soon)'] },
-];
-
-function pokazSklep() {
-  tresc.replaceChildren(
-    el('div', { class: 'baner' },
-      el('div', {}, el('h1', {}, 'Store'),
-        el('p', { class: 'pod' }, 'Support MIO PVP and get a rank. All perks are cosmetic: nobody can buy an advantage in a fight.'))),
-    kaskada(el('section', { class: 'produkty' }, RANGI.map(r => el('div', { class: 'produkt ' + r.klucz },
-      el('div', { class: 'produkt-nazwa' }, r.nazwa),
-      el('div', { class: 'produkt-cena' }, el('b', { class: 'num' }, r.cena), el('span', {}, ' one-time · rank forever')),
-      el('ul', {}, r.perki.map(p => el('li', {}, p))),
-      SKLEP_URL
-        ? el('a', { class: 'graj', href: SKLEP_URL, target: '_blank', rel: 'noopener' }, 'Buy ' + r.nazwa)
-        : el('button', { class: 'graj', type: 'button', disabled: true }, 'Store opens soon'))))),
-    el('p', { class: 'maly' }, 'The rank is given automatically after payment, to the nick you type in the store. Questions? Ask on our Discord.'));
+function opisKitu(kit) {
+  const o = OPIS_KITU[kit];
+  if (!o) return null;
+  return el('section', { class: 'blisko' },
+    el('h2', { class: 'sekcja-tytul wjazd' }, 'What is in the ' + nazwaKitu(kit) + ' kit'),
+    el('p', { class: 'pod' }, o.wstep),
+    kaskada(el('div', { class: 'opis-kitu' }, o.grupy.map(([nazwa, rzeczy]) => el('div', {},
+      el('h3', {}, nazwa), el('ul', {}, rzeczy.map(r => el('li', {}, r))))))));
 }
 
 // ---------- ROUTER I START ----------
 
 function pokaz() {
   const [widok, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  document.getElementById('nav-ranking').classList.toggle('akt', !['mecze', 'tiery', 'sklep'].includes(widok));
+  document.getElementById('nav-ranking').classList.toggle('akt', !['mecze', 'tiery'].includes(widok));
   document.getElementById('nav-mecze').classList.toggle('akt', widok === 'mecze');
   document.getElementById('nav-tiery').classList.toggle('akt', widok === 'tiery');
-  document.getElementById('nav-sklep').classList.toggle('akt', widok === 'sklep');
   if (widok === 'mecze') pokazMecze();
   else if (widok === 'tiery') pokazTiery();
-  else if (widok === 'sklep') pokazSklep();
   else if (widok === 'gracz' && arg) pokazGracza(arg);
   else pokazRanking(arg || 'ogolny');
   tresc.classList.remove('widok', 'cisza');
@@ -650,7 +640,7 @@ fetch('dane.json', { cache: 'no-store' })
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(d => {
     // Nazwy kitow na stronie, ktore roznia sie od config.yml pluginu (tiery.kity), skad bierze je eksport.
-    const NAZWY_KITOW = { diamondsmp: 'DSMP' };
+    const NAZWY_KITOW = { diamondsmp: 'DSMP', early: 'UHC' };
     for (const k of d.kity) if (NAZWY_KITOW[k.klucz]) k.nazwa = NAZWY_KITOW[k.klucz];
     dane = d;
     document.getElementById('nicki').replaceChildren(...Object.keys(d.gracze).sort().map(n => el('option', { value: n })));
