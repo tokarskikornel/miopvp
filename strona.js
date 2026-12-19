@@ -4,7 +4,6 @@
 
 const tresc = document.getElementById('tresc');
 let dane = null;
-const sortowanie = { kol: 'elo', malejaco: true };
 
 // ---------- male pomocniki ----------
 
@@ -142,36 +141,48 @@ function pigulki(aktywny) {
   return kaskada(p);
 }
 
-/**
- * Ranking jak "Overall Ladder" z PvPHQ, w kolorach MIO PVP: baner, pigulki, podium TOP 3
- * (1 zloto, 2 srebro, 3 braz - te same kolory co tiery 1-3), dalej karty w dwoch kolumnach.
- */
-function pokazRanking(kit) {
+/** Ranking ogolny: baner, podium TOP 3, dalej karty. Ranking kitu: kolumny Tier 1-5 (jak SubTiers) i zakladka Info. */
+function pokazRanking(kit, zakladka) {
   if (kit !== 'ogolny' && !dane.rankingi[kit]) kit = 'ogolny';
-  const ogolny = kit === 'ogolny';
-  // Jeden format dla obu widokow: liczba = punkty (Ogolny) albo tier (kit).
-  // Kolejnosc rankingu (podium i numery miejsc) zawsze wg tieru/ELO; sortowanie zmienia tylko kolejnosc kart 4+.
-  const wgRankingu = ogolny
-    ? dane.ogolny.map((g, i) => ({ nick: g.nick, liczba: g.punkty, jednostka: 'pkt', tiery: g.tiery, miejsce: i + 1 }))
-    : dane.rankingi[kit].gracze.map((g, i) => ({ nick: g.nick, liczba: g.tier, jednostka: 'tier', tier: g.tier, gr: g, miejsce: i + 1 }));
-  const reszta = ogolny ? wgRankingu.slice(3)
-    : posortowane(wgRankingu.slice(3).map(g => ({ ...g.gr, _g: g }))).map(x => x._g);
-  const gracze = wgRankingu.slice(0, 3).concat(reszta);
-  const wszystkich = Object.keys(dane.gracze).length;
+  if (kit !== 'ogolny') { pokazKit(kit, zakladka === 'info'); return; }
+  const gracze = dane.ogolny.map((g, i) => ({ nick: g.nick, liczba: g.punkty, jednostka: 'pkt', tiery: g.tiery, miejsce: i + 1 }));
 
   // replaceChildren zamienia null na tekst "null" - puste czesci (np. brak listy przy <= 3 graczach) wyrzucamy.
   tresc.replaceChildren(...[
     pigulki(kit),
-    baner(ogolny ? 'Overall ranking' : nazwaKitu(kit), gracze.length, wszystkich),
-    gracze.length ? podium(gracze.slice(0, 3)) : el('div', { class: 'karta pusto' },
-      ogolny ? 'Nobody has finished placements yet.' : 'Nobody has a tier in ' + nazwaKitu(kit) + ' yet.'),
+    baner('Overall ranking', gracze.length, Object.keys(dane.gracze).length),
+    gracze.length ? podium(gracze.slice(0, 3)) : el('div', { class: 'karta pusto' }, 'Nobody has finished placements yet.'),
     gracze.length > 3 ? el('div', { class: 'lista-pasek' },
       el('span', {}, 'Showing ', el('b', { class: 'wart' }, gracze.length), ' players'),
-      ogolny ? el('span', { class: 'maly' }, 'By tier') : sortowanieKitu(kit)) : null,
+      el('span', { class: 'maly' }, 'By tier')) : null,
     gracze.length > 3 ? kaskada(el('div', { class: 'karty-graczy' }, gracze.slice(3).map(g => kartaGracza(g, g.miejsce)))) : null,
-    opisKitu(kit),
     bliskoTieru(kit),
-    ogolny ? rekordy() : null].filter(Boolean));
+    rekordy()].filter(Boolean));
+}
+
+function pokazKit(kit, info) {
+  const zakl = (nazwa, href, akt) => el('a', { href, class: akt ? 'akt' : null, 'aria-current': akt ? 'page' : null }, nazwa);
+  tresc.replaceChildren(...[
+    pigulki(kit),
+    el('div', { class: 'kit-top' },
+      el('h1', {}, ikonaKitu(kit), nazwaKitu(kit)),
+      el('div', { class: 'kit-zakladki' },
+        zakl('Tiers', '#ranking/' + kit, !info), zakl('Info', '#ranking/' + kit + '/info', info))),
+    info ? opisKitu(kit) : kolumnyTierow(kit),
+    info ? null : bliskoTieru(kit)].filter(Boolean));
+}
+
+/** Piec kolumn, po jednej na tier; w kolumnie kolejnosc wg ELO (tak sortuje eksport). */
+function kolumnyTierow(kit) {
+  return kaskada(el('div', { class: 'kolumny' }, [1, 2, 3, 4, 5].map(nr => {
+    const gracze = dane.rankingi[kit].gracze.filter(g => g.tier.charAt(2) === String(nr));
+    return el('section', { class: 'kolumna k' + nr },
+      el('h2', {}, 'Tier ' + nr),
+      gracze.length ? gracze.map(g => el('a', { class: 'kolumna-gracz', href: '#gracz/' + encodeURIComponent(g.nick),
+        title: `${g.elo} ELO · ${g.wygrane}W/${g.przegrane}L` },
+        glowa(g.nick, 56), el('span', { class: 'kolumna-nick' }, g.nick), el('b', {}, g.tier)))
+        : el('p', { class: 'kolumna-pusta' }, 'Nobody yet'));
+  })));
 }
 
 /** Rekordy serwera: z profili (cala historia) i z ostatnich walk (dane.mecze). */
@@ -328,36 +339,7 @@ function kartaGracza(g, miejsce) {
     el('div', { class: 'kg-liczba' }, el('b', { class: g.tier ? tierKlasa(g.tier) : 'num' }, g.liczba), el('span', {}, g.jednostka)));
 }
 
-const SORTY = [
-  { kol: 'elo', nazwa: 'Tier', wartosc: g => g.elo },
-  { kol: 'winrate', nazwa: 'Winrate', wartosc: g => winrate(g) },
-  { kol: 'wygrane', nazwa: 'Wins', wartosc: g => g.wygrane },
-  { kol: 'nick', nazwa: 'Nick' },
-];
 const winrate = g => (g.wygrane + g.przegrane ? g.wygrane / (g.wygrane + g.przegrane) : 0);
-
-function posortowane(lista) {
-  const sort = SORTY.find(s => s.kol === sortowanie.kol) || SORTY[0];
-  return [...lista].sort((a, b) => {
-    if (sort.kol === 'nick') return (sortowanie.malejaco ? -1 : 1) * a.nick.localeCompare(b.nick);
-    const roznica = sort.wartosc(b) - sort.wartosc(a);
-    return (sortowanie.malejaco ? roznica : -roznica) || a.nick.localeCompare(b.nick);
-  });
-}
-
-/** Przyciski sortowania nad lista kitu; drugi klik odwraca kolejnosc. */
-function sortowanieKitu(kit) {
-  return el('div', { class: 'mini-pig', style: 'margin:0' }, el('span', { class: 'maly', style: 'margin-right:6px' }, 'Sort:'),
-    SORTY.map(s => el('button', {
-      type: 'button', class: sortowanie.kol === s.kol ? 'akt' : null,
-      onclick: () => {
-        sortowanie.malejaco = sortowanie.kol === s.kol ? !sortowanie.malejaco : s.kol !== 'nick';
-        sortowanie.kol = s.kol;
-        pokazRanking(kit);
-        tresc.classList.add('cisza'); // przy sortowaniu bez ponownego wjazdu podium
-      },
-    }, s.nazwa + (sortowanie.kol === s.kol ? (sortowanie.malejaco ? ' ▾' : ' ▴') : ''))));
-}
 
 // ---------- MECZE ----------
 
@@ -539,39 +521,206 @@ function rysujWykres(punkty) {
 
 // ---------- OPIS KITU ----------
 
-// Co jest w kicie (ranking danego kitu). Zrodlo: kity/<kit>.txt. Kit bez wpisu = brak sekcji.
+// Zakladka Info w rankingu kitu. Zrodlo: kity zapisane w grze (UltimateDuels/kits/admin-kits.yml, stan z 2026-10-24),
+// nie pliki kity/*.txt - te sa starsze.
 const OPIS_KITU = {
-  early: {
-    wstep: 'A classic early-game fight: diamond gear, bows, lava and only 4 golden apples. Health regenerates normally.',
+  cart: {
+    wstep: 'Blow your opponent up with TNT minecarts. Rails, bows and crossbows to set them off, shulker boxes to restock.',
     grupy: [
-      ['Armor', ['Diamond helmet and chestplate: Protection IV', 'Diamond leggings and boots: Projectile Protection IV', 'Shield']],
-      ['Weapons', ['Diamond sword: Sharpness V', 'Diamond axe: Sharpness V, Efficiency V', 'Bow: Power V', 'Crossbow: Piercing IV, Quick Charge III', '32 arrows']],
-      ['Items', ['4 golden apples', '16 steaks', '2 water buckets', '2 lava buckets', '8 cobwebs', '128 oak planks']],
+      ['Armor', [
+        'Netherite helmet: Protection IV',
+        'Netherite chestplate: Protection IV',
+        'Netherite leggings: Blast Protection IV, Swift Sneak III',
+        'Netherite boots: Protection IV, Feather Falling IV',
+        'Elytra',
+        'Totem of Undying',
+      ]],
+      ['Weapons', [
+        '10 TNT minecarts',
+        '64 activator rails',
+        'Netherite sword: Sharpness V, Knockback I',
+        'Netherite axe: Sharpness V',
+        'Bow: Power V, Flame, Infinity',
+        '2 crossbows: Piercing IV, Quick Charge III',
+        '64 arrows',
+        'Flint and steel',
+      ]],
+      ['Items', [
+        '64 golden apples',
+        '32 ender pearls',
+        '64 firework rockets',
+        '64 oak logs',
+        'Netherite pickaxe: Efficiency V',
+        "64 bottles o' enchanting",
+        '2 restock shulker boxes',
+        'Splash: 2 Strength II, 2 Speed II, 2 Regeneration II, 1 Fire Resistance, 1 Invisibility',
+      ]],
+    ],
+  },
+  mace: {
+    wstep: 'Launch up with wind charges and smash down with the mace.',
+    grupy: [
+      ['Armor', [
+        'Netherite helmet: Protection IV',
+        'Netherite chestplate: Protection IV',
+        'Netherite leggings: Protection IV, Swift Sneak III',
+        'Netherite boots: Protection IV, Feather Falling IV',
+        'Elytra',
+        'Shield',
+        '2 Totems of Undying',
+      ]],
+      ['Weapons', [
+        'Mace: Density V, Wind Burst I',
+        'Mace: Breach IV',
+        'Netherite sword: Sharpness V, Sweeping Edge III',
+        'Netherite axe: Sharpness V',
+      ]],
+      ['Items', [
+        '128 wind charges',
+        '64 ender pearls',
+        '64 golden apples',
+        'Splash: 11 Strength II, 11 Speed II',
+      ]],
+    ],
+  },
+  diamondsmp: {
+    wstep: 'A diamond-gear fight straight from an SMP: potions, pearls, cobwebs and one totem.',
+    grupy: [
+      ['Armor', [
+        'Diamond helmet: Protection IV',
+        'Diamond chestplate: Protection IV',
+        'Diamond leggings: Protection IV',
+        'Diamond boots: Protection IV, Feather Falling IV',
+        'Shield',
+        'Totem of Undying',
+      ]],
+      ['Weapons', [
+        'Diamond sword: Sharpness V, Sweeping Edge III',
+        'Diamond axe: Sharpness V',
+      ]],
+      ['Items', [
+        '128 golden apples',
+        '32 ender pearls',
+        '128 cobwebs',
+        '64 oak logs',
+        '3 water buckets',
+        "64 bottles o' enchanting",
+        'Splash: 16 Strength II, 2 Speed, 2 Fire Resistance, 2 Healing II',
+      ]],
+    ],
+  },
+  early: {
+    wstep: 'An early-game fight: light diamond gear, lava, cobwebs and only 6 golden apples.',
+    grupy: [
+      ['Armor', [
+        'Full diamond armor: Protection II',
+        'Shield',
+      ]],
+      ['Weapons', [
+        'Diamond sword: Sharpness II',
+        'Diamond axe: Sharpness III',
+        'Bow: Punch I',
+        'Crossbow',
+        '16 arrows',
+      ]],
+      ['Items', [
+        '6 golden apples',
+        '16 steaks',
+        '2 water buckets',
+        '2 lava buckets',
+        '8 cobwebs',
+        '128 oak planks',
+      ]],
+    ],
+  },
+  spearmace: {
+    wstep: 'Lunge in with the spear, finish with the mace.',
+    grupy: [
+      ['Armor', [
+        'Netherite helmet: Protection IV',
+        'Netherite chestplate: Protection IV',
+        'Netherite leggings: Protection IV',
+        'Netherite boots: Protection IV, Feather Falling IV',
+        'Shield',
+        '2 Totems of Undying',
+      ]],
+      ['Weapons', [
+        'Netherite spear: Sharpness V, Lunge III',
+        'Mace: Density V, Wind Burst I',
+        'Netherite sword: Sharpness V',
+        'Netherite axe: Sharpness V',
+      ]],
+      ['Items', [
+        '192 wind charges',
+        '64 ender pearls',
+        '64 golden apples',
+        '64 steaks',
+        'Splash: 11 Strength II, 10 Speed II',
+      ]],
+    ],
+  },
+  sword: {
+    wstep: 'Just you, your sword and your armor. No food, no shield, no potions.',
+    grupy: [
+      ['Armor', [
+        'Full diamond armor: Protection IV',
+      ]],
+      ['Weapons', [
+        'Diamond sword: Sharpness V, Sweeping Edge III',
+      ]],
+      ['Items', [
+        'None',
+      ]],
+    ],
+  },
+  spearelytra: {
+    wstep: 'Fight in the air with an elytra, rockets and a spear.',
+    grupy: [
+      ['Armor', [
+        'Netherite helmet: Protection II',
+        'Netherite chestplate: Protection I',
+        'Netherite leggings: Protection I',
+        'Netherite boots: Protection II, Feather Falling IV',
+        'Elytra',
+        '2 Totems of Undying',
+      ]],
+      ['Weapons', [
+        'Netherite spear: Sharpness V, Lunge III',
+        'Netherite sword: Sharpness V',
+        'Netherite axe: Sharpness V',
+      ]],
+      ['Items', [
+        '64 firework rockets',
+        '64 wind charges',
+        '48 ender pearls',
+        '128 golden apples',
+        '64 steaks',
+        'Splash: 11 Strength II, 12 Speed II',
+      ]],
     ],
   },
 };
 
 function opisKitu(kit) {
   const o = OPIS_KITU[kit];
-  if (!o) return null;
-  return el('section', { class: 'blisko' },
-    el('h2', { class: 'sekcja-tytul wjazd' }, 'What is in the ' + nazwaKitu(kit) + ' kit'),
-    el('p', { class: 'pod' }, o.wstep),
+  if (!o) return el('div', { class: 'karta pusto' }, 'No info about this kit yet.');
+  return el('section', {},
+    el('p', { class: 'pod opis-wstep' }, o.wstep),
     kaskada(el('div', { class: 'opis-kitu' }, o.grupy.map(([nazwa, rzeczy]) => el('div', {},
-      el('h3', {}, nazwa), el('ul', {}, rzeczy.map(r => el('li', {}, r))))))));
+      el('h2', {}, nazwa), el('ul', {}, rzeczy.map(r => el('li', {}, r))))))));
 }
 
 // ---------- ROUTER I START ----------
 
 function pokaz() {
-  const [widok, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const [widok, arg, zakladka] = decodeURIComponent(location.hash.slice(1)).split('/');
   document.getElementById('nav-ranking').classList.toggle('akt', !['mecze', 'tiery'].includes(widok));
   document.getElementById('nav-mecze').classList.toggle('akt', widok === 'mecze');
   document.getElementById('nav-tiery').classList.toggle('akt', widok === 'tiery');
   if (widok === 'mecze') pokazMecze();
   else if (widok === 'tiery') pokazTiery();
   else if (widok === 'gracz' && arg) pokazGracza(arg);
-  else pokazRanking(arg || 'ogolny');
+  else pokazRanking(arg || 'ogolny', zakladka);
   tresc.classList.remove('widok', 'cisza');
   void tresc.offsetWidth; // restart animacji pojawienia sie
   tresc.classList.add('widok');
