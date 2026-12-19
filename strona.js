@@ -622,8 +622,8 @@ const OPIS_KITU = {
       ['Weapons', [
         'Diamond sword: Sharpness III',
         'Diamond axe: Efficiency III',
-        'Bow, enchanted',
-        'Crossbow, enchanted',
+        'Bow: Power I',
+        'Crossbow: Piercing',
         '16 arrows',
       ]],
       ['Items', [
